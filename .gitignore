@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.env
+fraud_intel_app/index_store/*
+!fraud_intel_app/index_store/.gitkeep
+fraud_intel_app/logs/*.jsonl
+fraud_intel_app/flags/*.csv
+.pytest_cache/
+.coverage
+.claude/worktrees/

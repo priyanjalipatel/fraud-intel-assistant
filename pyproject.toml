@@ -1,0 +1,31 @@
+[project]
+name = "fraud-intel-assistant"
+version = "0.1.0"
+description = "Fraud Intelligence Assistant: a from-scratch RAG over payment-fraud knowledge (UPI, mule accounts, AML, RBI)."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "boto3>=1.45.1",
+    "numpy>=2.5.5",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+]
+
+[tool.uv]
+package = false          # an app (like BankEase), not an installable library
+
+[tool.pytest.ini_options]
+pythonpath = ["fraud_intel_app"]   # lets tests do `from rag.ingestion import ...`
+testpaths = ["fraud_intel_app/tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint.isort]
+known-first-party = ["rag", "agents", "utils", "api"]
+
