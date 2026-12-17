@@ -1,7 +1,9 @@
 # Fraud Intelligence Assistant: Progress Notes
 
 **Last updated:** 2026-12-16 (Day 1 of 2)
-**Status:** Phases 1–5 done ✅ · 66 tests passing · next: Phase 6 (evaluation) · nothing run on real AWS yet
+**Status:** Phases 1–5 + guardrails done ✅ · 98 tests passing · next: Phase 6 (evaluation) · nothing run on real AWS yet
+
+**Interview prep:** [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md) · **Guardrails:** [GUARDRAILS.md](GUARDRAILS.md)
 
 **2026-12-17: minimised.** One path per phase: Markdown ingestion → recursive chunking → Bedrock Titan v2 embeddings (chosen for the AWS deployment: no torch in the image). PDF loader, fixed/sentence chunkers, TF-IDF/hashing/SBERT and `tokenizer.py` were removed; the comparison results below are kept as notes.
 
@@ -13,7 +15,7 @@
 
 ```bash
 cd ~/Documents/Priyanjali_LLM/fraud-intel-assistant
-uv run pytest -v                                   # all 66 tests should pass
+uv run pytest -v                                   # all 98 tests should pass
 cd fraud_intel_app
 uv run python -m rag.ingestion                     # Phase 1: files  -> documents.jsonl
 uv run python -m rag.chunking                      # Phase 2: docs   -> chunks.jsonl
@@ -57,7 +59,8 @@ fraud-intel-assistant/
     │   ├── chunking.py             # Phase 2
     │   ├── embeddings.py           # Phase 3
     │   ├── vector_store.py         # Phase 4 (FAISS)
-    │   └── generation.py           # Phase 5 (Nova Micro via Converse)
+    │   ├── generation.py           # Phase 5 (Nova Micro via Converse)
+    │   └── guardrails.py           # Phase 5b (input + output checks)
     ├── index_store/                # generated JSONL outputs
     └── tests/                      # test_ingestion.py, test_chunking.py, test_embeddings.py
 ```
@@ -133,6 +136,13 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 - **Model id:** in-region `amazon.nova-micro-v1:0` first (data stays in India); if Bedrock refuses it (`ValidationException`, on-demand throughput not supported), one retry with `apac.amazon.nova-micro-v1:0`, remembered for the run. `LLM_MODEL_ID` = exactly one id, no fallback (strict data residency). IAM policy: [BEDROCK_COSTS.md](BEDROCK_COSTS.md) §5.2.
 - **Cost guards:** answer cache, skip the LLM if best score < `MIN_SCORE` (0.15 temporary floor; expect 0.35–0.55 after Phase 6), `maxTokens=300`, `temperature=0`, token budget per run. ≈ **$0.00009 per new question** (Mumbai), $0 if repeated. Details: [BEDROCK_COSTS.md](BEDROCK_COSTS.md) §5.
 - **Tests:** shared fake client `tests/fake_bedrock.py` fakes both Titan and Converse.
+
+## Phase 5b: Guardrails (`rag/guardrails.py`)
+
+- **Input** (before any AWS call): block empty / >500-char questions and prompt injection; mask PII (Aadhaar, card, PAN, mobile, email, UPI id) so it never reaches Bedrock.
+- **Output** (after Nova): the answer must cite a note `[n]`, only notes that exist, and every number must appear in the cited notes (or the question). Otherwise → "I don't know".
+- Blocked questions/answers and PII masking are logged to `logs/guardrail_events.jsonl`.
+- Guardrails **catch** hallucinations; grounding **prevents** them; Phase 6 **measures** them. Not caught: a wrong claim with a valid citation and no numbers (needs Bedrock Guardrails grounding check or an LLM judge, both paid). Details: [GUARDRAILS.md](GUARDRAILS.md).
 
 ---
 
