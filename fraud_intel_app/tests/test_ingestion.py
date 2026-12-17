@@ -1,6 +1,6 @@
-'''Phase 1 tests: metadata, Markdown stripping, cleaning, loading and JSONL round-trip.'''
-
-from pathlib import Path
+'''
+Tests for ingestion.py: front matter, dates, cleaning, Markdown stripping, loading and saving.
+'''
 
 import pytest
 
@@ -19,7 +19,7 @@ from rag.ingestion import (
 )
 
 
-# ---------------------------------------------------------------- metadata
+# metadata
 def test_parse_front_matter():
     meta, body = parse_front_matter("---\ntitle: Mules\ndate: 2024-01-01\n---\n# Body\n")
     assert meta == {"title": "Mules", "date": "2024-01-01"}
@@ -53,7 +53,7 @@ def test_doc_id_is_stable_and_file_specific():
     assert make_doc_id("a.md") != make_doc_id("b.md")
 
 
-# ---------------------------------------------------------------- cleaning
+# cleaning
 def test_normalize_unicode_fixes_ligatures_quotes_and_invisible_chars():
     raw = "\ufb01nancial\u00a0fraud \u201cmule\u201d customer\u2019s\u200b"
     assert normalize_unicode(raw) == 'financial fraud "mule" customer\'s'
@@ -79,44 +79,44 @@ def test_markdown_to_text_keeps_snake_case_and_math_stars():
     assert markdown_to_text("use doc_id and 2 * 3") == "use doc_id and 2 * 3"
 
 
-# ---------------------------------------------------------------- loading
-def test_load_markdown_builds_document(tmp_path: Path):
+# loading
+def test_load_markdown_builds_document(tmp_path):
     path = tmp_path / "note.md"
     path.write_text("---\ntitle: Test Note\ndate: 06/07/2017\nsource: RBI\ncategory: aml\n---\n"
                     "# Heading\nSome **text**.\n", encoding="utf-8")
     doc = load_markdown(path)
-    assert doc.title == "Test Note"
-    assert doc.date == "2017-07-06"
-    assert doc.source == "note.md"
-    assert doc.metadata == {"category": "aml", "origin": "RBI"}
-    assert doc.text == "Heading\nSome text."
+    assert doc["title"] == "Test Note"
+    assert doc["date"] == "2017-07-06"
+    assert doc["source"] == "note.md"
+    assert doc["metadata"] == {"category": "aml", "origin": "RBI"}
+    assert doc["text"] == "Heading\nSome text."
 
 
-def test_load_markdown_title_falls_back_to_heading_then_filename(tmp_path: Path):
+def test_load_markdown_title_falls_back_to_heading_then_filename(tmp_path):
     (tmp_path / "a.md").write_text("# From Heading\nbody", encoding="utf-8")
     (tmp_path / "b_note.md").write_text("no heading here", encoding="utf-8")
-    assert load_markdown(tmp_path / "a.md").title == "From Heading"
-    assert load_markdown(tmp_path / "b_note.md").title == "b_note"
+    assert load_markdown(tmp_path / "a.md")["title"] == "From Heading"
+    assert load_markdown(tmp_path / "b_note.md")["title"] == "b_note"
 
 
-def test_load_directory_reads_only_markdown_and_survives_broken_file(tmp_path: Path):
+def test_load_directory_reads_only_markdown_and_survives_broken_file(tmp_path):
     (tmp_path / "b.md").write_text("# B", encoding="utf-8")
     (tmp_path / "a.md").write_text("# A", encoding="utf-8")
     (tmp_path / "notes.txt").write_text("ignored", encoding="utf-8")
     (tmp_path / "broken.md").write_bytes(b"\xff\xfe not utf-8 \xff")
     docs = load_directory(tmp_path)
-    assert [d.source for d in docs] == ["a.md", "b.md"]       # sorted; .txt + broken skipped
+    assert [d["source"] for d in docs] == ["a.md", "b.md"]       # sorted; .txt + broken skipped
 
 
 def test_real_knowledge_base_loads_cleanly():
     docs = load_directory(KNOWLEDGE_BASE_DIR)
     assert len(docs) == 8
     for doc in docs:
-        assert doc.text and doc.title and doc.date, doc.source
-        assert "**" not in doc.text and "\n#" not in doc.text, doc.source
+        assert doc["text"] and doc["title"] and doc["date"], doc["source"]
+        assert "**" not in doc["text"] and "\n#" not in doc["text"], doc["source"]
 
 
-def test_save_and_load_roundtrip(tmp_path: Path):
+def test_save_and_load_roundtrip(tmp_path):
     docs = load_directory(KNOWLEDGE_BASE_DIR)
     out = save_documents(docs, tmp_path / "docs.jsonl")
     assert load_documents(out) == docs

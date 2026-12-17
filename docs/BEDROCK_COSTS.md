@@ -44,9 +44,9 @@ runs, re-embedding everything on every start), not against normal use.
 - The cache is saved even if a later call fails, so tokens already paid for are kept.
 
 ### 3.2 Token budget: checked before calling AWS
-- `MAX_TOKENS_PER_RUN = 100_000` (≈ $0.002), set per `TitanEmbedder` object (`max_tokens=`).
+- `MAX_TOKENS_PER_RUN = 100_000` (≈ $0.002), counted per run in the module's `usage` dict (override with `embed_texts(..., max_tokens=)`).
 - Before any request, the tokens needed for the **uncached** texts are estimated (≈ 4 characters per
-  token). If used + needed is over the budget, `BudgetExceededError` is raised and **nothing is sent**.
+  token). If used + needed is over the budget, a `RuntimeError` ("Budget exceeded ... Nothing was sent to AWS") is raised and **nothing is sent**.
 - Real usage is counted from Titan's `inputTextTokenCount` in each response.
 
 ### 3.3 Estimate mode: see the price first

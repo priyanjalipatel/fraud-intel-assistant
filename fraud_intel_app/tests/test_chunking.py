@@ -1,19 +1,20 @@
-'''Phase 2 tests: recursive chunking, the Document -> Chunk conversion, and invariants.'''
+'''
+Tests for chunking.py: recursive splitting, document -> chunks, and saving/loading.
+'''
 
 import random
-from pathlib import Path
 
 import pytest
 
 from rag.chunking import chunk_document, chunk_documents, load_chunks, recursive_spans, save_chunks
-from rag.ingestion import KNOWLEDGE_BASE_DIR, Document, load_directory
+from rag.ingestion import KNOWLEDGE_BASE_DIR, load_directory
 
 
-def texts(text: str, spans) -> list[str]:
+def texts(text, spans):
     return [text[s:e] for s, e in spans]
 
 
-# ---------------------------------------------------------------- recursive splitting
+# recursive splitting
 def test_recursive_prefers_paragraph_boundaries():
     para1 = "Mule accounts receive stolen funds. " * 3      # ~108 chars
     para2 = "Banks file STRs with FIU-IND. " * 3            # ~90 chars
@@ -74,10 +75,10 @@ def test_spans_match_text_and_respect_size_on_random_text():
     assert all(i in covered for i, ch in enumerate(text) if not ch.isspace())
 
 
-# ---------------------------------------------------------------- Document -> Chunk
-def make_doc(text: str) -> Document:
-    return Document(doc_id="abc123", text=text, source="note.md", title="Note",
-                    date="2024-01-01", metadata={"category": "aml"})
+# Document -> Chunk
+def make_doc(text):
+    return {"doc_id": "abc123", "text": text, "source": "note.md", "title": "Note",
+            "date": "2024-01-01", "metadata": {"category": "aml"}}
 
 
 def test_chunk_document_keeps_metadata_and_offsets():
@@ -85,20 +86,20 @@ def test_chunk_document_keeps_metadata_and_offsets():
     chunks = chunk_document(doc, chunk_size=300)
 
     assert len(chunks) > 1
-    assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
-    assert len({c.chunk_id for c in chunks}) == len(chunks)
+    assert [c["chunk_index"] for c in chunks] == list(range(len(chunks)))
+    assert len({c["chunk_id"] for c in chunks}) == len(chunks)
     for c in chunks:
-        assert doc.text[c.start_char:c.end_char] == c.text
-        assert (c.source, c.title, c.date) == ("note.md", "Note", "2024-01-01")
-        assert c.metadata == {"category": "aml"}
-    chunks[0].metadata["x"] = "y"
-    assert "x" not in chunks[1].metadata              # each chunk owns its own dict
+        assert doc["text"][c["start_char"]:c["end_char"]] == c["text"]
+        assert (c["source"], c["title"], c["date"]) == ("note.md", "Note", "2024-01-01")
+        assert c["metadata"] == {"category": "aml"}
+    chunks[0]["metadata"]["x"] = "y"
+    assert "x" not in chunks[1]["metadata"]              # each chunk owns its own dict
 
 
-def test_real_corpus_and_roundtrip(tmp_path: Path):
+def test_real_corpus_and_roundtrip(tmp_path):
     docs = load_directory(KNOWLEDGE_BASE_DIR)
     chunks = chunk_documents(docs)
     assert len(chunks) > len(docs)
-    assert all(len(c.text) <= 800 for c in chunks)
-    assert {c.doc_id for c in chunks} == {d.doc_id for d in docs}   # every doc got chunks
+    assert all(len(c["text"]) <= 800 for c in chunks)
+    assert {c["doc_id"] for c in chunks} == {d["doc_id"] for d in docs}   # every doc got chunks
     assert load_chunks(save_chunks(chunks, tmp_path / "c.jsonl")) == chunks
