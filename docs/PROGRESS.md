@@ -1,7 +1,7 @@
 # Fraud Intelligence Assistant: Progress Notes
 
 **Last updated:** 2026-12-16 (Day 1 of 2)
-**Status:** Phases 1–3 done ✅ · 42 tests passing · next: Phase 4 (vector store)
+**Status:** Phases 1–4 done ✅ · 48 tests passing · next: Phase 5 (answer generation)
 
 **2026-12-17: minimised.** One path per phase: Markdown ingestion → recursive chunking → Bedrock Titan v2 embeddings (chosen for the AWS deployment: no torch in the image). PDF loader, fixed/sentence chunkers, TF-IDF/hashing/SBERT and `tokenizer.py` were removed; the comparison results below are kept as notes.
 
@@ -13,12 +13,13 @@
 
 ```bash
 cd ~/Documents/Priyanjali_LLM/fraud-intel-assistant
-uv run pytest -v                                   # all 42 tests should pass
+uv run pytest -v                                   # all 48 tests should pass
 cd fraud_intel_app
 uv run python -m rag.ingestion                     # Phase 1: files  -> documents.jsonl
 uv run python -m rag.chunking                      # Phase 2: docs   -> chunks.jsonl
 uv run python -m rag.embeddings --estimate         # Phase 3: cost estimate, no AWS call
 uv run python -m rag.embeddings                    # Phase 3: chunks -> vectors + search demo (needs AWS Bedrock access)
+uv run python -m rag.vector_store                  # Phase 4: build/load FAISS index + search (needs AWS Bedrock access)
 ```
 
 ## Pipeline so far
@@ -34,9 +35,9 @@ index_store/chunks.jsonl (56 chunks, max 800 chars)
         │  Phase 3: rag/embeddings.py
         ▼
 vectors (56 × 512 with Titan v2), unit length, so cosine = dot product
-        │  Phase 4 (next): rag/vector_store.py
+        │  Phase 4: rag/vector_store.py
         ▼
-top-k search, saved to disk
+FAISS IndexFlatIP (index_store/faiss.index + index_chunks.jsonl), top-k search
 ```
 
 ## Project layout (BankEase style)
@@ -50,7 +51,8 @@ fraud-intel-assistant/
     ├── rag/
     │   ├── ingestion.py            # Phase 1
     │   ├── chunking.py             # Phase 2
-    │   └── embeddings.py           # Phase 3
+    │   ├── embeddings.py           # Phase 3
+    │   └── vector_store.py         # Phase 4 (FAISS)
     ├── index_store/                # generated JSONL outputs
     └── tests/                      # test_ingestion.py, test_chunking.py, test_embeddings.py
 ```
@@ -104,6 +106,17 @@ fraud-intel-assistant/
 
 Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT understands it. TF-IDF is ~650× faster and explainable, so Phase 6 combines both.
 
+## Phase 4: Vector store (`rag/vector_store.py`)
+
+**Input:** `chunks.jsonl` → **Output:** `faiss.index` + `index_chunks.jsonl` (chunks in the same order as the vectors)
+
+- **FAISS `IndexFlatIP`:** exact search by inner product. Titan vectors have length 1, so inner product = cosine.
+- **Why FAISS (not a hosted DB):** runs inside the app, **$0** (no server, no hourly charge like OpenSearch). Industry standard, built-in save/load, and can switch to IVF/HNSW (approximate, faster) with one line if the corpus grows to millions.
+- For 56 chunks FAISS = NumPy `vectors @ q` in results; FAISS was chosen for the skill and the scaling path. Cost: ~70 MB extra in the image.
+- **Safety:** `load_index` refuses an index and chunk file that don't match (`ntotal != len(chunks)`).
+- **Cost per question:** 1 Titan call to embed the question (≈ $0.0000004), 0 if it was asked before (cache).
+- Index types, cost comparison and interview answers: [FAISS_NOTES.md](FAISS_NOTES.md).
+
 ---
 
 ## Exercises to try
@@ -117,15 +130,14 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 - **AWS:** is there an AWS account with Bedrock access? If yes, run `aws configure` so we can test Titan and the Converse API for real.
 - **PDFs:** OK to add real public PDFs (arXiv papers, RBI circulars) to the corpus?
 
-## Remaining plan (Day 2)
+## Remaining plan
 
 | # | Phase | What |
 |---|---|---|
-| 4 | Vector store | NumPy flat index, top-k cosine, save/load; why HNSW/IVF; compare with FAISS |
-| 5 | BM25 | by hand (k1, b, idf); compare chunking strategies by Recall@k |
-| 6 | Hybrid | Reciprocal Rank Fusion `1/(60 + rank)`; optional cross-encoder re-rank |
-| 7 | Generation | numbered-context prompt, cite [n], "I don't know"; Bedrock Converse or a local LLM |
-| 8 | Evaluation | labeled Q&A set; Recall@k, MRR, faithfulness; BM25 vs dense vs hybrid table |
-| 9 | App + API | Streamlit (BankEase style: personas, flag-for-review) + FastAPI `/health /ingest /ask` |
-| 10 | AWS | Docker → ECR → Lambda/Fargate, S3, least-privilege IAM, Terraform, GitHub Actions, cost |
+| 4 | Vector store ✅ | FAISS `IndexFlatIP` (exact cosine on unit vectors), save/load, top-k search. $0: runs in-process |
+| 5 | Generation | top chunks + question → cheap Bedrock LLM, numbered context, cite [n], "I don't know" |
+| 6 | Evaluation | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR) |
+| 7 | App + API | FastAPI `/ask` (+ optional Streamlit page, BankEase style) |
+| 8 | AWS | Docker → Lambda/Fargate, index files in image or S3, least-privilege IAM, $1 budget alert |
+| — | Later, only if eval shows misses | BM25 + hybrid search (Reciprocal Rank Fusion) |
 | — | Wrap-up | README + Mermaid diagram, 5 resume bullets, 15 interview Q&As; GNN + FedAvg as short demos |
