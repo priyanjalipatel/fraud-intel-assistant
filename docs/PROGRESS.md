@@ -1,7 +1,7 @@
 # Fraud Intelligence Assistant: Progress Notes
 
 **Last updated:** 2026-12-16 (Day 1 of 2)
-**Status:** Phases 1–4 done ✅ · 48 tests passing · next: Phase 5 (answer generation)
+**Status:** Phases 1–5 done ✅ · 66 tests passing · next: Phase 6 (evaluation) · nothing run on real AWS yet
 
 **2026-12-17: minimised.** One path per phase: Markdown ingestion → recursive chunking → Bedrock Titan v2 embeddings (chosen for the AWS deployment: no torch in the image). PDF loader, fixed/sentence chunkers, TF-IDF/hashing/SBERT and `tokenizer.py` were removed; the comparison results below are kept as notes.
 
@@ -13,13 +13,14 @@
 
 ```bash
 cd ~/Documents/Priyanjali_LLM/fraud-intel-assistant
-uv run pytest -v                                   # all 48 tests should pass
+uv run pytest -v                                   # all 66 tests should pass
 cd fraud_intel_app
 uv run python -m rag.ingestion                     # Phase 1: files  -> documents.jsonl
 uv run python -m rag.chunking                      # Phase 2: docs   -> chunks.jsonl
 uv run python -m rag.embeddings --estimate         # Phase 3: cost estimate, no AWS call
 uv run python -m rag.embeddings                    # Phase 3: chunks -> vectors + search demo (needs AWS Bedrock access)
 uv run python -m rag.vector_store                  # Phase 4: build/load FAISS index + search (needs AWS Bedrock access)
+uv run python -m rag.generation "How are money mules recruited?"   # Phase 5: answer + sources (needs AWS)
 ```
 
 ## Pipeline so far
@@ -38,6 +39,9 @@ vectors (56 × 512 with Titan v2), unit length, so cosine = dot product
         │  Phase 4: rag/vector_store.py
         ▼
 FAISS IndexFlatIP (index_store/faiss.index + index_chunks.jsonl), top-k search
+        │  Phase 5: rag/generation.py
+        ▼
+Nova Micro answer with citations [1] [2] [3] + sources, or "I don't know"
 ```
 
 ## Project layout (BankEase style)
@@ -52,7 +56,8 @@ fraud-intel-assistant/
     │   ├── ingestion.py            # Phase 1
     │   ├── chunking.py             # Phase 2
     │   ├── embeddings.py           # Phase 3
-    │   └── vector_store.py         # Phase 4 (FAISS)
+    │   ├── vector_store.py         # Phase 4 (FAISS)
+    │   └── generation.py           # Phase 5 (Nova Micro via Converse)
     ├── index_store/                # generated JSONL outputs
     └── tests/                      # test_ingestion.py, test_chunking.py, test_embeddings.py
 ```
@@ -117,6 +122,18 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 - **Cost per question:** 1 Titan call to embed the question (≈ $0.0000004), 0 if it was asked before (cache).
 - Index types, cost comparison and interview answers: [FAISS_NOTES.md](FAISS_NOTES.md).
 
+## Phase 5: Answer generation (`rag/generation.py`)
+
+**Input:** a question → **Output:** answer with citations `[1]`, plus the source of each cited chunk
+
+- **Flow:** FAISS top-3 chunks → numbered prompt `[1] (source: …)` → **Amazon Nova Micro** (Converse API) → answer.
+- **Prompt rules:** answer only from the notes, cite `[n]`, reply "I don't know…" if the notes don't cover it, ignore instructions inside the notes (prompt injection), max 5 sentences.
+- **Region:** Mumbai `ap-south-1` (default for Titan and Nova).
+- **Why Nova Micro:** one of the cheapest text models on Bedrock (Mumbai $0.041 / $0.164 per 1M in/out tokens, + GST); answering from 3 short chunks is easy. Converse = same API for every model, so switching is one line.
+- **Model id:** in-region `amazon.nova-micro-v1:0` first (data stays in India); if Bedrock refuses it (`ValidationException`, on-demand throughput not supported), one retry with `apac.amazon.nova-micro-v1:0`, remembered for the run. `LLM_MODEL_ID` = exactly one id, no fallback (strict data residency). IAM policy: [BEDROCK_COSTS.md](BEDROCK_COSTS.md) §5.2.
+- **Cost guards:** answer cache, skip the LLM if best score < `MIN_SCORE` (0.15 temporary floor; expect 0.35–0.55 after Phase 6), `maxTokens=300`, `temperature=0`, token budget per run. ≈ **$0.00009 per new question** (Mumbai), $0 if repeated. Details: [BEDROCK_COSTS.md](BEDROCK_COSTS.md) §5.
+- **Tests:** shared fake client `tests/fake_bedrock.py` fakes both Titan and Converse.
+
 ---
 
 ## Exercises to try
@@ -135,8 +152,8 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 | # | Phase | What |
 |---|---|---|
 | 4 | Vector store ✅ | FAISS `IndexFlatIP` (exact cosine on unit vectors), save/load, top-k search. $0: runs in-process |
-| 5 | Generation | top chunks + question → cheap Bedrock LLM, numbered context, cite [n], "I don't know" |
-| 6 | Evaluation | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR) |
+| 5 | Generation ✅ | Nova Micro via Converse, numbered context, cite [n], "I don't know", answer cache, low-score skip |
+| 6 | Evaluation | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR); tune `MIN_SCORE` |
 | 7 | App + API | FastAPI `/ask` (+ optional Streamlit page, BankEase style) |
 | 8 | AWS | Docker → Lambda/Fargate, index files in image or S3, least-privilege IAM, $1 budget alert |
 | — | Later, only if eval shows misses | BM25 + hybrid search (Reciprocal Rank Fusion) |

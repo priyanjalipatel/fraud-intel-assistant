@@ -36,7 +36,7 @@ from rag.ingestion import INDEX_DIR
 # Settings
 MODEL_ID = "amazon.titan-embed-text-v2:0"
 DIMENSIONS = 512                       # Titan v2 allows 256, 512 or 1024 (the price is the same)
-PRICE_PER_1K_TOKENS = 0.00002          # USD, on-demand (check the Bedrock pricing page)
+PRICE_PER_1K_TOKENS = 0.00002          # USD, US on-demand price; check the Mumbai row on the pricing page
 MAX_TOKENS_PER_RUN = 100_000           # about $0.002. The whole corpus is about 7,000 tokens.
 CACHE_FILE = os.path.join(INDEX_DIR, 'embedding_cache.json')
 
@@ -54,7 +54,7 @@ def reset_usage():
 def get_bedrock_client():
     import boto3
     from botocore.config import Config
-    region = os.getenv("AWS_REGION", "us-east-1")
+    region = os.getenv("AWS_REGION", "ap-south-1")              # Mumbai
     retry_config = Config(retries={"max_attempts": 5, "mode": "adaptive"})   # wait and retry if throttled
     return boto3.client("bedrock-runtime", region_name=region, config=retry_config)
 

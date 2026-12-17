@@ -1,45 +1,13 @@
 '''
 Tests for vector_store.py. They use a fake Bedrock client, so they never call AWS.
-The fake turns words into vectors, so texts that share words get similar vectors.
+The fake client is in fake_bedrock.py.
 '''
-
-import hashlib
-import io
-import json
 
 import pytest
 
 from rag import embeddings
 from rag.vector_store import build_index, load_index, save_index, search
-
-
-# Fake Titan: every word adds 1 to one position of the vector (picked by a hash of the word)
-class KeywordBedrockClient:
-    def __init__(self):
-        self.calls = 0
-
-    def invoke_model(self, modelId, body, contentType, accept):
-        self.calls += 1
-        request = json.loads(body)
-        vector = [0.0] * request["dimensions"]
-        for word in request["inputText"].lower().split():
-            position = int(hashlib.md5(word.encode()).hexdigest(), 16) % request["dimensions"]
-            vector[position] += 1.0
-        result = {"embedding": vector, "inputTextTokenCount": len(request["inputText"].split())}
-        return {"body": io.BytesIO(json.dumps(result).encode())}
-
-
-def make_chunk(i, source, text):
-    return {"chunk_id": f"doc{i}-000", "doc_id": f"doc{i}", "chunk_index": 0, "text": text,
-            "start_char": 0, "end_char": len(text), "source": source, "title": "Note",
-            "date": None, "metadata": {}}
-
-
-CHUNKS = [
-    make_chunk(0, "mules.md", "money mule account receives stolen money"),
-    make_chunk(1, "upi.md", "upi pin is needed to send money"),
-    make_chunk(2, "str.md", "suspicious transaction report filed with fiu"),
-]
+from tests.fake_bedrock import CHUNKS, KeywordBedrockClient
 
 
 @pytest.fixture(autouse=True)
