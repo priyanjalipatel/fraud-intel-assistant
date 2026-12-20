@@ -1,7 +1,7 @@
 # Fraud Intelligence Assistant: Progress Notes
 
-**Last updated:** 2026-12-16 (Day 1 of 2)
-**Status:** Phases 1–5 + guardrails done ✅ · 98 tests passing · next: Phase 6 (evaluation) · nothing run on real AWS yet
+**Last updated:** 2026-12-20
+**Status:** Phases 1–5 + guardrails done ✅ · Phase 6 code ready, waiting for real scores · 112 tests passing · nothing run on real AWS yet
 
 **Interview prep:** [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md) · **Guardrails:** [GUARDRAILS.md](GUARDRAILS.md)
 
@@ -15,7 +15,7 @@
 
 ```bash
 cd ~/Documents/Priyanjali_LLM/fraud-intel-assistant
-uv run pytest -v                                   # all 98 tests should pass
+uv run pytest -v                                   # all 112 tests should pass
 cd fraud_intel_app
 uv run python -m rag.ingestion                     # Phase 1: files  -> documents.jsonl
 uv run python -m rag.chunking                      # Phase 2: docs   -> chunks.jsonl
@@ -23,6 +23,9 @@ uv run python -m rag.embeddings --estimate         # Phase 3: cost estimate, no 
 uv run python -m rag.embeddings                    # Phase 3: chunks -> vectors + search demo (needs AWS Bedrock access)
 uv run python -m rag.vector_store                  # Phase 4: build/load FAISS index + search (needs AWS Bedrock access)
 uv run python -m rag.generation "How are money mules recruited?"   # Phase 5: answer + sources (needs AWS)
+uv run python -m rag.evaluation --estimate         # Phase 6: cost estimate, no AWS call
+uv run python -m rag.evaluation                    # Phase 6: search quality + MIN_SCORE (needs AWS)
+uv run python -m rag.evaluation --answers          # Phase 6: also check Nova's answers (needs AWS)
 ```
 
 ## Pipeline so far
@@ -144,6 +147,16 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 - Blocked questions/answers and PII masking are logged to `logs/guardrail_events.jsonl`.
 - Guardrails **catch** hallucinations; grounding **prevents** them; Phase 6 **measures** them. Not caught: a wrong claim with a valid citation and no numbers (needs Bedrock Guardrails grounding check or an LLM judge, both paid). Details: [GUARDRAILS.md](GUARDRAILS.md).
 
+## Phase 6: Evaluation (`rag/evaluation.py`): code ready, no real results yet
+
+**Input:** `data/eval/questions.jsonl` (28 answerable + 12 unanswerable questions) → **Output:** report + `index_store/eval_results.json`
+
+- **Labels:** right file + a phrase the right chunk must contain. Chunk ids are not used, because they change if we re-chunk. A test checks that every phrase really is in a chunk.
+- **Search:** Recall@1/3/5 and MRR. Recall@3 matters most, because the LLM gets the top 3 chunks.
+- **`MIN_SCORE`:** picks the threshold that best separates the two kinds of questions on one half, then checks it on the other half. With only 40 questions this is a rough guide.
+- **`--answers`:** does Nova answer what it should, include the expected fact, and say "I don't know" for the rest.
+- **Cost:** ≈ $0.00001 for search, at most ≈ $0.004 with `--answers`.
+
 ---
 
 ## Exercises to try
@@ -163,7 +176,7 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 |---|---|---|
 | 4 | Vector store ✅ | FAISS `IndexFlatIP` (exact cosine on unit vectors), save/load, top-k search. $0: runs in-process |
 | 5 | Generation ✅ | Nova Micro via Converse, numbered context, cite [n], "I don't know", answer cache, low-score skip |
-| 6 | Evaluation | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR); tune `MIN_SCORE` |
+| 6 | Evaluation (code ready, run on AWS next) | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR); tune `MIN_SCORE` |
 | 7 | App + API | FastAPI `/ask` (+ optional Streamlit page, BankEase style) |
 | 8 | AWS | Docker → Lambda/Fargate, index files in image or S3, least-privilege IAM, $1 budget alert |
 | — | Later, only if eval shows misses | BM25 + hybrid search (Reciprocal Rank Fusion) |

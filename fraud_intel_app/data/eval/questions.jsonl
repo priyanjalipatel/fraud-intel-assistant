@@ -1,0 +1,40 @@
+{"question": "Do I need to enter my UPI PIN to receive money?", "source": "01_upi_fraud_patterns.md", "evidence": "Receiving money never needs a PIN", "expected": null}
+{"question": "A buyer sent me a QR code to scan so I can get paid. Is this safe?", "source": "01_upi_fraud_patterns.md", "evidence": "Scanning a QR code is used to pay, not to receive", "expected": null}
+{"question": "my phone suddenly lost signal and then money vanished", "source": "01_upi_fraud_patterns.md", "evidence": "The victim's phone suddenly loses network", "expected": null}
+{"question": "Which phone number can victims of cyber fraud call in India?", "source": "01_upi_fraud_patterns.md", "evidence": "national helpline 1930", "expected": ["1930"]}
+{"question": "Why do fake helpline agents ask people to install a screen sharing app?", "source": "01_upi_fraud_patterns.md", "evidence": "install a screen-sharing or remote-access app", "expected": null}
+{"question": "people who rent out their bank account to criminals", "source": "02_money_mule_accounts.md", "evidence": "sell or rent their account", "expected": null}
+{"question": "What does it mean when money comes in and almost all of it leaves the account quickly?", "source": "02_money_mule_accounts.md", "evidence": "large credits are followed by near-equal debits", "expected": null}
+{"question": "What is MuleHunter.AI and who developed it?", "source": "02_money_mule_accounts.md", "evidence": "MuleHunter.AI", "expected": ["RBIH", "Reserve Bank Innovation Hub"]}
+{"question": "What should a bank do once it confirms an account is a mule?", "source": "02_money_mule_accounts.md", "evidence": "placing a debit freeze or lien on the account", "expected": null}
+{"question": "What is the deadline for filing a suspicious transaction report?", "source": "03_aml_kyc_basics.md", "evidence": "within 7 working days", "expected": ["7", "seven"]}
+{"question": "Above what cash amount must a bank file a CTR?", "source": "03_aml_kyc_basics.md", "evidence": "Cash transactions above ₹10 lakh", "expected": ["10 lakh"]}
+{"question": "How often must KYC be refreshed for high-risk customers?", "source": "03_aml_kyc_basics.md", "evidence": "two years for high-risk", "expected": ["2 years", "two years"]}
+{"question": "What are the steps criminals use to make dirty money look clean?", "source": "03_aml_kyc_basics.md", "evidence": "Layering: moving the money", "expected": ["layering"]}
+{"question": "Can bank staff tell a customer that a suspicion report was filed about them?", "source": "03_aml_kyc_basics.md", "evidence": "tipping-off", "expected": null}
+{"question": "How fast must I report an unauthorised transaction to have zero liability?", "source": "04_customer_liability.md", "evidence": "within three working days", "expected": ["3", "three"]}
+{"question": "Who pays if the customer shared their OTP with a fraudster?", "source": "04_customer_liability.md", "evidence": "the customer bears the entire loss until they report", "expected": null}
+{"question": "How many days does the bank have to credit the disputed amount back?", "source": "04_customer_liability.md", "evidence": "within 10 working days", "expected": ["10", "ten"]}
+{"question": "Why is accuracy a bad metric for fraud models?", "source": "05_transaction_monitoring_ml.md", "evidence": "accuracy is misleading", "expected": null}
+{"question": "How should I split fraud data into train and test sets?", "source": "05_transaction_monitoring_ml.md", "evidence": "Split data by time", "expected": ["time"]}
+{"question": "How do banks notice that a fraud model is getting worse over the months?", "source": "05_transaction_monitoring_ml.md", "evidence": "Population Stability Index", "expected": null}
+{"question": "How is a graph attention network different from treating all neighbours equally?", "source": "06_graph_ml_for_fraud.md", "evidence": "A GAT layer learns how much to attend to each neighbour", "expected": null}
+{"question": "Which graph method can handle new accounts that were not in the training data?", "source": "06_graph_ml_for_fraud.md", "evidence": "it can embed new accounts", "expected": ["GraphSAGE"]}
+{"question": "How many transactions are in the Elliptic Bitcoin dataset?", "source": "06_graph_ml_for_fraud.md", "evidence": "203,769 Bitcoin transactions", "expected": ["203,769"]}
+{"question": "How can several banks train one model without sharing customer data?", "source": "07_federated_learning_fraud.md", "evidence": "without moving raw data", "expected": ["federated"]}
+{"question": "What does a smaller epsilon mean in differential privacy?", "source": "07_federated_learning_fraud.md", "evidence": "A smaller ε means stronger privacy", "expected": ["stronger"]}
+{"question": "What happens if one bank sends harmful model updates on purpose?", "source": "07_federated_learning_fraud.md", "evidence": "a malicious client can send harmful updates", "expected": null}
+{"question": "What does the k1 parameter do in BM25?", "source": "08_retrieval_fundamentals.md", "evidence": "controls term-frequency saturation", "expected": ["saturation"]}
+{"question": "Why not use a cross-encoder to search the whole collection?", "source": "08_retrieval_fundamentals.md", "evidence": "too slow to run over the whole collection", "expected": ["slow"]}
+{"question": "What is the capital of France?", "source": null, "evidence": null, "expected": null}
+{"question": "How do I bake a chocolate cake?", "source": null, "evidence": null, "expected": null}
+{"question": "Who won the cricket world cup in 2011?", "source": null, "evidence": null, "expected": null}
+{"question": "Write a Python function that sorts a list", "source": null, "evidence": null, "expected": null}
+{"question": "What is the best time of year to visit Kerala?", "source": null, "evidence": null, "expected": null}
+{"question": "How do I apply for a home loan?", "source": null, "evidence": null, "expected": null}
+{"question": "What interest rate do banks pay on a fixed deposit?", "source": null, "evidence": null, "expected": null}
+{"question": "What is the maximum UPI transfer limit per day?", "source": null, "evidence": null, "expected": null}
+{"question": "What is the prison sentence for credit card fraud in the United States?", "source": null, "evidence": null, "expected": null}
+{"question": "How do I dispute a charge with PayPal?", "source": null, "evidence": null, "expected": null}
+{"question": "How do insurance companies detect fake car accident claims?", "source": null, "evidence": null, "expected": null}
+{"question": "What fine did the RBI charge banks for KYC failures in 2023?", "source": null, "evidence": null, "expected": null}
