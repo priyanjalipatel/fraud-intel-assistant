@@ -139,7 +139,43 @@ Key points:
 - Refactoring safely: after rewriting the code in my own style, the same tests still passed, and the
   output files were byte-for-byte identical.
 
-## 10. Questions to expect, with one-line answers
+## 10. Evaluation: "How did you evaluate it? Is it precision, recall and F1?"
+
+**Status (2026-12-20):** code and 40 labelled questions are ready; **no real results yet**, because
+Bedrock is blocked on the AWS account (Support case open). Don't quote numbers until the real run.
+
+> "I evaluated retrieval with Recall@k and MRR, tuned the refusal threshold with balanced accuracy, and
+> checked answers for expected facts and correct refusals."   *(say this only after the real run)*
+
+Same idea as precision/recall: compare results with correct labels. We evaluate **our whole RAG system
+on these notes**, not Titan and Nova in general.
+
+**Part 1: Search (Titan + FAISS): did we find the right chunk?**
+- **Recall@3:** how often the right chunk is in the top 3 (example: 25 of 28 questions = 89%).
+- **MRR:** 1st place scores 1, 2nd scores 1/2, 3rd scores 1/3; then take the average.
+- **Why not precision?** Most questions have one labelled chunk, so even a perfect search gets 1 of 3 = 33%.
+
+**Part 2: `MIN_SCORE`: should we answer at all?** This is a yes/no classifier, like fraud detection:
+
+| | Score above `MIN_SCORE` | Score below `MIN_SCORE` |
+|---|---|---|
+| **Notes have the answer** | correct (TP) | wrongly refused (FN) |
+| **Notes don't have it** | wrongly let through (FP) | correctly stopped (TN) |
+
+- **Balanced accuracy** = average of **recall** TP / (TP + FN) and **specificity** TN / (TN + FP).
+- **Why not F1?** We have 28 answerable and 12 unanswerable questions, and F1 ignores TN (the questions
+  correctly stopped).
+- The threshold is chosen on half of the questions and checked on the other half.
+
+**Part 3: Answers (Nova Micro): is the reply right?**
+- Did it answer the questions it should?
+- Is the expected fact in the answer (e.g. "7 working days")?
+- Did it say "I don't know" for the rest?
+
+**Limits to admit:** only 40 questions, written by the same side that built the system, so the results
+are a rough guide.
+
+## 11. Questions to expect, with one-line answers
 
 - **Chunk size trade-off?** Smaller = more precise but less context; larger = more context but blurrier vectors.
 - **Why cite sources?** Users can verify answers; it builds trust and makes hallucinations visible.

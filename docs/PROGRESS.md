@@ -1,7 +1,7 @@
 # Fraud Intelligence Assistant: Progress Notes
 
 **Last updated:** 2026-12-20
-**Status:** Phases 1–5 + guardrails done ✅ · Phase 6 code ready, waiting for real scores · 112 tests passing · nothing run on real AWS yet
+**Status:** Phases 1–5 + guardrails done ✅ · Phase 6 code ready, waiting for real scores · Phase 7 API + voice page done in demo mode · 121 tests passing · nothing run on real AWS yet
 
 **Interview prep:** [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md) · **Guardrails:** [GUARDRAILS.md](GUARDRAILS.md)
 
@@ -15,7 +15,7 @@
 
 ```bash
 cd ~/Documents/Priyanjali_LLM/fraud-intel-assistant
-uv run pytest -v                                   # all 112 tests should pass
+uv run pytest -v                                   # all 121 tests should pass
 cd fraud_intel_app
 uv run python -m rag.ingestion                     # Phase 1: files  -> documents.jsonl
 uv run python -m rag.chunking                      # Phase 2: docs   -> chunks.jsonl
@@ -27,6 +27,16 @@ uv run python -m rag.evaluation --estimate         # Phase 6: cost estimate, no 
 uv run python -m rag.evaluation                    # Phase 6: search quality + MIN_SCORE (needs AWS)
 uv run python -m rag.evaluation --answers          # Phase 6: also check Nova's answers (needs AWS)
 ```
+
+### Web page with voice (Phase 7)
+
+```bash
+cd fraud_intel_app
+uv run python -m api.app --demo     # no AWS, $0: answers are sentences copied from the notes
+uv run python -m api.app            # real answers (needs Bedrock and the FAISS index)
+```
+
+Open <http://127.0.0.1:8000> in Google Chrome. Stop the server with Ctrl+C.
 
 ## Pipeline so far
 
@@ -157,6 +167,15 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 - **`--answers`:** does Nova answer what it should, include the expected fact, and say "I don't know" for the rest.
 - **Cost:** ≈ $0.00001 for search, at most ≈ $0.004 with `--answers`.
 
+## Phase 7: API + voice page (`api/app.py`, `api/static/index.html`)
+
+- **API:** `POST /ask` with `{"question": "..."}` → answer + sources. `GET /health` says if it runs in demo mode.
+- **Voice is in the browser** (Web Speech API, $0): speech → text box → you fix mistakes → Ask → answer read aloud, without `[1]`.
+- **Privacy:** Chrome may send the audio to Google, *before* our PII masking. Use made-up details only. For a bank: Amazon Transcribe + Polly in Mumbai.
+- **Demo mode** (`--demo`, `api/demo_client.py`): no AI model, matches words only. Never use it for Phase 6. Its vectors never reach the real cache.
+- **Safety:** listens on `127.0.0.1` only (no login), AWS error details stay in the terminal, one question at a time so the caches and token budget stay correct.
+- **Not an agent yet:** it answers questions but does not choose actions.
+
 ---
 
 ## Exercises to try
@@ -177,7 +196,7 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 | 4 | Vector store ✅ | FAISS `IndexFlatIP` (exact cosine on unit vectors), save/load, top-k search. $0: runs in-process |
 | 5 | Generation ✅ | Nova Micro via Converse, numbered context, cite [n], "I don't know", answer cache, low-score skip |
 | 6 | Evaluation (code ready, run on AWS next) | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR); tune `MIN_SCORE` |
-| 7 | App + API | FastAPI `/ask` (+ optional Streamlit page, BankEase style) |
+| 7 | App + API ✅ (demo mode; real AWS next) | FastAPI `/ask` + page with browser voice |
 | 8 | AWS | Docker → Lambda/Fargate, index files in image or S3, least-privilege IAM, $1 budget alert |
 | — | Later, only if eval shows misses | BM25 + hybrid search (Reciprocal Rank Fusion) |
 | — | Wrap-up | README + Mermaid diagram, 5 resume bullets, 15 interview Q&As; GNN + FedAvg as short demos |

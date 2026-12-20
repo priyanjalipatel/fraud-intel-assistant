@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraud Intelligence Assistant</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#ccd3da, #3d4650); --soft: light-dark(#f1f4f7, #1f252b);
+          --main: light-dark(#0b5c8a, #7cc4ee); --on-main: light-dark(#ffffff, #0d1a23); --stop: light-dark(#b3261e, #ff9d94); }
+  body { font: 1rem/1.55 system-ui, sans-serif; max-width: 42rem; margin: 0 auto; padding: 2rem 1rem;
+         background: light-dark(#ffffff, #15191d); color: light-dark(#1b2229, #e6eaee); }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
+  .small { font-size: .875rem; color: light-dark(#55606b, #a5b0ba); }
+  .notice { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+  label { display: block; font-weight: 600; margin: 1.25rem 0 .35rem; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .7rem; border-radius: 8px;
+             border: 1px solid var(--line); background: var(--soft); color: inherit; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+  .row label { display: flex; gap: .4rem; margin: 0; font-weight: 400; }
+  button { font: inherit; padding: .55rem 1rem; border-radius: 8px; border: 1px solid var(--main);
+           background: transparent; color: var(--main); cursor: pointer; }
+  button.main { background: var(--main); color: var(--on-main); }
+  button.listening { border-color: var(--stop); color: var(--stop); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+  #answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #sources { padding-left: 1.2rem; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Fraud Intelligence Assistant</h1>
+<p class="small">Ask about UPI fraud, money mules, AML and KYC. Answers come only from the study notes.</p>
+<p id="demo" class="notice" hidden><strong>Demo mode.</strong> No AI model is used: answers are sentences copied from the notes by matching words, so some will be wrong.</p>
+
+<form id="form">
+  <label for="question">Your question</label>
+  <textarea id="question" rows="3" maxlength="500" placeholder="How are money mules recruited?"></textarea>
+  <div class="row">
+    <button type="button" id="mic">Speak</button>
+    <button type="submit" id="ask" class="main">Ask</button>
+    <label><input type="checkbox" id="aloud" checked> Read answers aloud</label>
+  </div>
+</form>
+<p id="status" class="small" role="status"></p>
+
+<section id="result" hidden>
+  <h2>Answer</h2>
+  <div id="answer"></div>
+  <div class="row"><button type="button" id="speak">Read aloud</button></div>
+  <div id="sourcesBox"><h2>Sources</h2><ol id="sources"></ol></div>
+</section>
+
+<p class="small">Your browser may send your voice to its own speech service (Chrome uses Google). Do not say real names, account numbers or customer details.</p>
+
+<script>
+const $ = id => document.getElementById(id);
+const status = text => { $("status").textContent = text; };
+
+// 1. Speech to text. The words go into the text box, so mistakes can be fixed before asking.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micErrors = {
+  "not-allowed": "The microphone is blocked. Allow it in the address bar, then try again.",
+  "audio-capture": "No microphone was found.",
+  "no-speech": "I didn't hear anything. Please try again.",
+  "network": "This browser could not reach its speech service. Try Google Chrome, or type your question.",
+  "service-not-allowed": "This browser does not allow speech recognition. Try Google Chrome, or type your question.",
+};
+let listening = false;
+
+if (!Recognition) {
+  $("mic").disabled = true;
+  status("Voice input is not available in this browser. Use Google Chrome, or type your question.");
+} else {
+  const recognition = new Recognition();
+  recognition.lang = "en-IN";
+  recognition.interimResults = true;
+  let failed = false;
+
+  recognition.onstart = () => {
+    listening = true; failed = false;
+    $("mic").textContent = "Stop listening"; $("mic").classList.add("listening");
+    $("ask").disabled = true;
+    status("Listening...");
+  };
+  recognition.onresult = event => {
+    $("question").value = Array.from(event.results, r => r[0].transcript).join("").slice(0, 500);
+  };
+  recognition.onerror = event => {
+    failed = true;
+    status(micErrors[event.error] || "Voice input stopped. Please try again.");
+  };
+  recognition.onend = () => {
+    listening = false;
+    $("mic").textContent = "Speak"; $("mic").classList.remove("listening");
+    $("ask").disabled = false;
+    if (!failed) status("Check the text, fix any mistakes, then press Ask.");
+  };
+  $("mic").onclick = () => {
+    if (listening) { recognition.stop(); return; }
+    stopSpeaking();                       // otherwise the microphone hears the answer
+    try { recognition.start(); } catch { status("Voice input is busy. Please try again."); }
+  };
+}
+
+// 2. Text to speech. Citations like [1] are not read. One sentence at a time,
+//    because Chrome can stop in the middle of a long text.
+let speechRun = 0;
+
+function stopSpeaking() {
+  speechRun += 1;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  $("speak").textContent = "Read aloud";
+}
+
+function speak(text) {
+  stopSpeaking();
+  if (!window.speechSynthesis) { status("This browser cannot read text aloud."); return; }
+  const run = speechRun;
+  const sentences = text.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, "").split(/(?<=[.!?])\s+|\n+/).filter(s => s.trim());
+  $("speak").textContent = "Stop reading";
+  sentences.forEach((sentence, i) => {
+    const part = new SpeechSynthesisUtterance(sentence);
+    part.lang = "en-IN";
+    part.onerror = event => {
+      if (run !== speechRun) return;      // we stopped it ourselves
+      stopSpeaking();
+      status("Could not read aloud (" + event.error + "). Press Read aloud to try again.");
+    };
+    if (i === sentences.length - 1) part.onend = () => { if (run === speechRun) stopSpeaking(); };
+    speechSynthesis.speak(part);
+  });
+}
+
+$("speak").onclick = () => {
+  if ($("speak").textContent === "Stop reading") stopSpeaking();
+  else speak($("answer").textContent);
+};
+$("aloud").onchange = () => { if (!$("aloud").checked) stopSpeaking(); };
+
+// 3. Send the question and show the answer (textContent: the answer is never treated as HTML)
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question) { status("Type or say a question first."); return; }
+  stopSpeaking();
+  $("ask").disabled = $("mic").disabled = true;
+  $("result").hidden = true;
+  status("Looking in the notes...");
+  try {
+    const response = await fetch("/ask", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+    $("answer").textContent = data.answer;
+    $("sources").replaceChildren(...data.sources.map(s => {
+      const item = document.createElement("li");
+      item.textContent = s.source + " (score " + s.score + ")";
+      return item;
+    }));
+    $("sourcesBox").hidden = data.sources.length === 0;
+    $("result").hidden = false;
+    status("");
+    if ($("aloud").checked) speak(data.answer);
+  } catch (error) {
+    status(error instanceof TypeError ? "Cannot reach the server. Is it still running?" : error.message);
+  } finally {
+    $("ask").disabled = false;
+    $("mic").disabled = !Recognition;
+  }
+};
+
+// Enter = Ask, Shift+Enter = new line
+$("question").onkeydown = event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!$("ask").disabled) $("form").requestSubmit();
+  }
+};
+
+fetch("/health").then(r => r.json()).then(data => { $("demo").hidden = !data.demo; }).catch(() => {});
+</script>
+</body>
+</html>
