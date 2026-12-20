@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-20
 **Status:** Phases 1–5 + guardrails done ✅ · Phase 6 code ready, waiting for real scores · Phase 7 API + voice page done in demo mode · hybrid search (BM25 + FAISS + RRF) · 131 tests passing · nothing run on real AWS yet
 
-**Interview prep:** [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md) · **Guardrails:** [GUARDRAILS.md](GUARDRAILS.md)
+**Interview prep:** [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md) · **Tables:** [STUDY_TABLES.md](STUDY_TABLES.md) · **Guardrails:** [GUARDRAILS.md](GUARDRAILS.md)
 
 **2026-12-17: minimised.** One path per phase: Markdown ingestion → recursive chunking → Bedrock Titan v2 embeddings (chosen for the AWS deployment: no torch in the image). PDF loader, fixed/sentence chunkers, TF-IDF/hashing/SBERT and `tokenizer.py` were removed; the comparison results below are kept as notes.
 
