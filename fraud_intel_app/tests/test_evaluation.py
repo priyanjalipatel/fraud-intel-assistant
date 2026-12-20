@@ -117,10 +117,11 @@ def test_has_expected(answer, expected, found):
 
 # --- pipeline with the fake client ---
 
-def test_evaluate_search_finds_the_right_chunks():
+@pytest.mark.parametrize("mode", ["keyword", "semantic", "hybrid"])
+def test_evaluate_search_finds_the_right_chunks(mode):
     client = KeywordBedrockClient()
     index = build_index(CHUNKS, client=client, cache_path=None)
-    rows = evaluate_search(ITEMS, index, CHUNKS, client=client, cache_path=None)
+    rows = evaluate_search(ITEMS, index, CHUNKS, client=client, cache_path=None, mode=mode)
     assert [r["rank"] for r in rows] == [1, 1, None]
     assert [r["answerable"] for r in rows] == [True, True, False]
 

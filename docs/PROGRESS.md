@@ -1,7 +1,7 @@
 # Fraud Intelligence Assistant: Progress Notes
 
 **Last updated:** 2026-12-20
-**Status:** Phases 1–5 + guardrails done ✅ · Phase 6 code ready, waiting for real scores · Phase 7 API + voice page done in demo mode · 121 tests passing · nothing run on real AWS yet
+**Status:** Phases 1–5 + guardrails done ✅ · Phase 6 code ready, waiting for real scores · Phase 7 API + voice page done in demo mode · hybrid search (BM25 + FAISS + RRF) · 131 tests passing · nothing run on real AWS yet
 
 **Interview prep:** [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md) · **Guardrails:** [GUARDRAILS.md](GUARDRAILS.md)
 
@@ -15,7 +15,7 @@
 
 ```bash
 cd ~/Documents/Priyanjali_LLM/fraud-intel-assistant
-uv run pytest -v                                   # all 121 tests should pass
+uv run pytest -v                                   # all 131 tests should pass
 cd fraud_intel_app
 uv run python -m rag.ingestion                     # Phase 1: files  -> documents.jsonl
 uv run python -m rag.chunking                      # Phase 2: docs   -> chunks.jsonl
@@ -24,6 +24,7 @@ uv run python -m rag.embeddings                    # Phase 3: chunks -> vectors 
 uv run python -m rag.vector_store                  # Phase 4: build/load FAISS index + search (needs AWS Bedrock access)
 uv run python -m rag.generation "How are money mules recruited?"   # Phase 5: answer + sources (needs AWS)
 uv run python -m rag.evaluation --estimate         # Phase 6: cost estimate, no AWS call
+uv run python -m rag.evaluation --keyword          # Phase 6: keyword search only, no AWS call
 uv run python -m rag.evaluation                    # Phase 6: search quality + MIN_SCORE (needs AWS)
 uv run python -m rag.evaluation --answers          # Phase 6: also check Nova's answers (needs AWS)
 ```
@@ -138,6 +139,25 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 - **Cost per question:** 1 Titan call to embed the question (≈ $0.0000004), 0 if it was asked before (cache).
 - Index types, cost comparison and interview answers: [FAISS_NOTES.md](FAISS_NOTES.md).
 
+## Phase 4b: Hybrid search (`rag/hybrid_search.py`)
+
+**Input:** a question → **Output:** top-3 chunks, used by `generation.py` since 2026-12-20
+
+- **BM25** (written from scratch, k1 = 1.5, b = 0.75) finds the same words; **Titan + FAISS** finds the same meaning. Top 10 of each go to RRF.
+- **RRF:** `score = 1/(60 + rank in list 1) + 1/(60 + rank in list 2)`. It uses ranks because BM25 and cosine have different scales.
+- **`MIN_SCORE` still uses cosine:** the best cosine among the top 3, not the RRF score.
+- **Cost:** BM25 and RRF are free (≈ 2 ms per question); still one Titan call per new question.
+- **Demo mode** has no semantic search: both lists match words only.
+
+| search (28 answerable questions) | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---|---|---|---|
+| keyword (BM25), 2026-12-20 | 75% | 89% | 89% | 0.810 |
+| semantic (Titan) | waiting for AWS | | | |
+| hybrid | waiting for AWS | | | |
+
+- BM25 missed 3 questions that use other words than the notes, e.g. "make dirty money look clean" = money laundering stages. Semantic search should help there; not measured yet.
+- The questions were written after reading the notes, so they share many words with them. This probably makes BM25 look better than with real users.
+
 ## Phase 5: Answer generation (`rag/generation.py`)
 
 **Input:** a question → **Output:** answer with citations `[1]`, plus the source of each cited chunk
@@ -198,5 +218,5 @@ Lesson: "deadline" isn't in the corpus, so TF-IDF can't match it, while SBERT un
 | 6 | Evaluation (code ready, run on AWS next) | small labeled Q&A set; is the right chunk in the top-k (Recall@k, MRR); tune `MIN_SCORE` |
 | 7 | App + API ✅ (demo mode; real AWS next) | FastAPI `/ask` + page with browser voice |
 | 8 | AWS | Docker → Lambda/Fargate, index files in image or S3, least-privilege IAM, $1 budget alert |
-| — | Later, only if eval shows misses | BM25 + hybrid search (Reciprocal Rank Fusion) |
+| 4b | Hybrid search ✅ | BM25 + Titan/FAISS, combined with RRF; compare the three on AWS |
 | — | Wrap-up | README + Mermaid diagram, 5 resume bullets, 15 interview Q&As; GNN + FedAvg as short demos |

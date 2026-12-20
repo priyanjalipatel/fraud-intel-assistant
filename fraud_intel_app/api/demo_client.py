@@ -15,25 +15,12 @@ import json
 import re
 from types import SimpleNamespace
 
+from rag.hybrid_search import get_words
+
 DEMO_MODEL_ID = "demo (no AI model)"
 
-# Common words say nothing about the topic, so they are not counted
-STOP_WORDS = {
-    "a", "an", "and", "any", "are", "as", "at", "be", "before", "by", "can", "do", "does", "for",
-    "from", "has", "have", "how", "i", "if", "in", "is", "it", "its", "may", "me", "must", "my",
-    "not", "of", "on", "or", "should", "so", "than", "that", "the", "their", "them", "then",
-    "there", "they", "this", "to", "was", "we", "what", "when", "where", "which", "who", "why",
-    "will", "with", "you", "your",
-}
 
-
-# 1. Text -> list of useful words ("accounts" and "account" count as the same word)
-def get_words(text):
-    words = re.findall(r"\w+", text.lower())
-    return [word.rstrip("s") for word in words if word not in STOP_WORDS]
-
-
-# 2. Same input and output format as Titan
+# 1. Same input and output format as Titan
 def demo_invoke_model(modelId, body, contentType, accept):
     request = json.loads(body)
     vector = [0.0] * request["dimensions"]
@@ -45,7 +32,7 @@ def demo_invoke_model(modelId, body, contentType, accept):
     return {"body": io.BytesIO(json.dumps(result).encode())}
 
 
-# 3. Same input and output format as Nova Micro (Converse API)
+# 2. Same input and output format as Nova Micro (Converse API)
 def demo_converse(modelId, system, messages, inferenceConfig):
     message = messages[0]["content"][0]["text"]
     notes, question = message.rsplit("\n\nQuestion: ", 1)

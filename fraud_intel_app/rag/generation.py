@@ -1,10 +1,10 @@
 '''
 This module handles Phase 5 (answer generation) of the RAG pipeline.
-It finds the top chunks for a question (Phase 4), puts them in a numbered prompt,
+It finds the top chunks for a question (hybrid search: BM25 + FAISS), puts them in a numbered prompt,
 and asks a small Bedrock LLM (Amazon Nova Micro) to answer ONLY from those chunks,
 citing them as [1], [2], ... If the notes do not contain the answer, it says "I don't know".
 
-    question ──► input guardrails ──► FAISS top-3 chunks ──► prompt with [1] [2] [3] ──► Nova Micro
+    question ──► input guardrails ──► hybrid top-3 chunks ──► prompt with [1] [2] [3] ──► Nova Micro
              ──► output guardrails ──► answer + sources  (guardrails: see guardrails.py)
 
 Why Nova Micro: one of the cheapest text models on Bedrock (Mumbai: $0.041 per 1M input tokens,
@@ -38,8 +38,8 @@ import sys
 
 from rag.embeddings import CACHE_FILE
 from rag.guardrails import GUARDRAIL_LOG_FILE, check_answer, check_question, log_event
+from rag.hybrid_search import best_score, hybrid_search
 from rag.ingestion import INDEX_DIR
-from rag.vector_store import search
 
 # Settings
 NOVA_MICRO_ID = "amazon.nova-micro-v1:0"
@@ -201,12 +201,13 @@ def answer_question(question, index, chunks, client=None, top_k=TOP_K,
         from rag.embeddings import get_bedrock_client
         client = get_bedrock_client()
 
-    results = search(question, index, chunks, top_k=top_k, client=client, cache_path=embed_cache_path)
+    results = hybrid_search(question, index, chunks, top_k=top_k, client=client,
+                            cache_path=embed_cache_path)
     sources = [{"n": n, "source": r["source"], "chunk_id": r["chunk_id"], "score": round(r["score"], 3)}
                for n, r in enumerate(results, start=1)]
 
     # b) nothing relevant: answer without calling the LLM (free)
-    if not results or results[0]["score"] < MIN_SCORE:
+    if best_score(results) < MIN_SCORE:
         llm_usage["skipped_low_score"] += 1
         return {"question": question, "answer": NO_ANSWER, "sources": [], "from_cache": False,
                 "guardrail": None}

@@ -17,7 +17,8 @@ What is measured:
     4. Answers    - (only with --answers) does the LLM answer what it should and refuse the rest
 
 Run: cd fraud_intel_app && uv run python -m rag.evaluation --estimate   (free, no AWS call)
-     cd fraud_intel_app && uv run python -m rag.evaluation              (search only, Titan)
+     cd fraud_intel_app && uv run python -m rag.evaluation --keyword    (BM25 only, free, no AWS call)
+     cd fraud_intel_app && uv run python -m rag.evaluation              (keyword vs semantic vs hybrid)
      cd fraud_intel_app && uv run python -m rag.evaluation --answers    (search + Nova Micro)
 '''
 
@@ -28,8 +29,9 @@ import re
 import sys
 
 from rag.embeddings import CACHE_FILE, estimate_cost
-from rag.generation import answer_question
+from rag.generation import TOP_K, answer_question
 from rag.guardrails import GUARDRAIL_LOG_FILE, is_refusal
+from rag.hybrid_search import best_score, hybrid_search, keyword_search
 from rag.ingestion import INDEX_DIR, TRUNK_DIR
 from rag.vector_store import search
 
@@ -52,11 +54,17 @@ def is_relevant(chunk, item):
 
 
 # 3. Search every question and note the rank of the right chunk (None = not found)
-def evaluate_search(items, index, chunks, client=None, cache_path=CACHE_FILE, top_k=EVAL_TOP_K):
+#    mode: "keyword" (BM25, free), "semantic" (Titan + FAISS) or "hybrid" (both, used for answers)
+def evaluate_search(items, index, chunks, client=None, cache_path=CACHE_FILE, top_k=EVAL_TOP_K,
+                    mode="hybrid"):
     rows = []
     for item in items:
-        results = search(item["question"], index, chunks, top_k=top_k, client=client,
-                         cache_path=cache_path)
+        if mode == "keyword":
+            results = keyword_search(item["question"], chunks, top_k=top_k)
+        else:
+            search_function = {"semantic": search, "hybrid": hybrid_search}[mode]
+            results = search_function(item["question"], index, chunks, top_k=top_k, client=client,
+                                      cache_path=cache_path)
         rank = None
         if item["source"]:
             for result in results:
@@ -67,8 +75,9 @@ def evaluate_search(items, index, chunks, client=None, cache_path=CACHE_FILE, to
             "question": item["question"],
             "answerable": item["source"] is not None,
             "rank": rank,
-            "top_score": results[0]["score"],
-            "top_source": results[0]["source"],
+            # the cosine that is compared with MIN_SCORE (BM25 scores are on another scale)
+            "top_score": None if mode == "keyword" else best_score(results[:TOP_K]),
+            "top_source": results[0]["source"] if results else None,
         })
     return rows
 
@@ -82,6 +91,14 @@ def recall_at_k(rows, k):
 def mean_reciprocal_rank(rows):
     ranks = [row["rank"] for row in rows if row["answerable"]]
     return sum(1 / rank for rank in ranks if rank) / len(ranks)
+
+
+def print_search_report(mode, rows):
+    recalls = ", ".join(f"Recall@{k} {recall_at_k(rows, k):.0%}" for k in [1, 3, 5])
+    print(f"  {mode:<9} {recalls}, MRR {mean_reciprocal_rank(rows):.3f}")
+    for row in rows:
+        if row["answerable"] and (row["rank"] is None or row["rank"] > 3):
+            print(f"            missed in top 3: {row['question']}  (top hit: {row['top_source']})")
 
 
 # 5. Threshold: how many answerable questions pass, and how many unanswerable ones are stopped
@@ -155,8 +172,10 @@ def save_results(results, path=RESULTS_FILE):
 
 # Run this file directly: print the report and save every row to eval_results.json
 if __name__ == "__main__":
+    from rag.chunking import chunk_documents
     from rag.embeddings import get_bedrock_client, usage_summary
     from rag.generation import MIN_SCORE, llm_usage_summary
+    from rag.ingestion import load_directory
     from rag.vector_store import load_index
 
     items = load_questions()
@@ -167,18 +186,22 @@ if __name__ == "__main__":
         print(f"With --answers: at most {len(items)} Nova Micro calls ≈ ${len(items) * 0.00009:.4f}")
         sys.exit(0)
 
+    # keyword search needs no AWS and no index
+    if "--keyword" in sys.argv:
+        print("SEARCH (keyword only, no AWS call made)")
+        chunks = chunk_documents(load_directory())
+        print_search_report("keyword", evaluate_search(items, None, chunks, mode="keyword"))
+        sys.exit(0)
+
     index, chunks = load_index()          # build it first with: python -m rag.vector_store
     client = get_bedrock_client()
-    rows = evaluate_search(items, index, chunks, client)
-    results = {"search": rows}
-
+    results = {}
     print("SEARCH")
-    for k in [1, 3, 5]:
-        print(f"  Recall@{k}: {recall_at_k(rows, k):.0%}")
-    print(f"  MRR:      {mean_reciprocal_rank(rows):.3f}")
-    for row in rows:
-        if row["answerable"] and (row["rank"] is None or row["rank"] > 3):
-            print(f"  missed in top 3: {row['question']}  (top hit: {row['top_source']})")
+    for mode in ["keyword", "semantic", "hybrid"]:
+        rows = evaluate_search(items, index, chunks, client, mode=mode)
+        results[mode] = rows
+        print_search_report(mode, rows)
+    # from here on, rows = hybrid, the search that is used for the answers
 
     print("\nTOP SCORES")
     for answerable, label in [(True, "answerable"), (False, "unanswerable")]:

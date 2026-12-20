@@ -76,6 +76,21 @@ Key points:
 - **kNN search:** finds the k items most similar to *one* question.
 - **k-means clustering:** groups *all* items into k groups; no question involved. Different "k".
 
+## 5b. Hybrid search: "Is your retrieval keyword or semantic?"
+
+> "Both. BM25 finds exact terms like 'STR' or '1930', and Titan embeddings in FAISS find the same
+> meaning in other words. I combine the two ranked lists with Reciprocal Rank Fusion, which uses ranks
+> instead of scores, because BM25 and cosine scores are on different scales."
+
+Key points:
+- **Cosine similarity is not a search type.** It measures how close two vectors are. Word-count vectors
+  give keyword search; Titan vectors give semantic search. Titan alone is not hybrid.
+- **RRF:** `1 / (60 + rank)` from each list, added up. A chunk that both searches like goes to the top.
+- **The refusal threshold still uses cosine**, because an RRF score only says who ranked first, not
+  whether the chunk is relevant.
+- **Measured (2026-12-20):** BM25 alone: Recall@3 = 89%, MRR = 0.81 on 28 questions. Semantic and hybrid
+  are not measured yet, so **don't claim that hybrid is better** until the AWS run.
+
 ## 6. Generation: "Why Nova Micro?" and "How do you call it?"
 
 > "Answering from three short chunks is an easy task, so I used one of the cheapest text models on
@@ -141,8 +156,8 @@ Key points:
 
 ## 10. Evaluation: "How did you evaluate it? Is it precision, recall and F1?"
 
-**Status (2026-12-20):** code and 40 labelled questions are ready; **no real results yet**, because
-Bedrock is blocked on the AWS account (Support case open). Don't quote numbers until the real run.
+**Status (2026-12-20):** code and 40 labelled questions are ready. Only keyword search (BM25) is measured
+so far (section 5b). Titan and Nova results wait for Bedrock (Support case open).
 
 > "I evaluated retrieval with Recall@k and MRR, tuned the refusal threshold with balanced accuracy, and
 > checked answers for expected facts and correct refusals."   *(say this only after the real run)*
@@ -180,7 +195,7 @@ are a rough guide.
 - **Chunk size trade-off?** Smaller = more precise but less context; larger = more context but blurrier vectors.
 - **Why cite sources?** Users can verify answers; it builds trust and makes hallucinations visible.
 - **What if retrieval misses the right chunk?** The answer will be "I don't know" or incomplete;
-  evaluation (Recall@k) measures this; BM25 + hybrid search is the next step if exact terms are missed.
+  evaluation (Recall@k) measures this; hybrid search lowers the risk for exact terms.
 - **How would you scale?** Larger corpus → HNSW/IVF index; more traffic → API on Fargate/Lambda,
   index in S3; batch embedding for big re-indexes.
 - **Data privacy?** PII is masked before it leaves the app; Mumbai region; in-region model id first;
